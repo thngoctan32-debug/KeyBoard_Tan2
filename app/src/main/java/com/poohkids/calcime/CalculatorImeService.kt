@@ -11,6 +11,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputContentInfo
 import android.view.inputmethod.InputMethodManager
@@ -70,6 +71,8 @@ class CalculatorImeService :
     private var lastSpaceTapTimeMs = 0L
     private var lastShiftTapTimeMs = 0L
     private var translateJob: Job? = null
+    private var selectionReadJob: Job? = null
+    private var selectionRequestId = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -144,8 +147,10 @@ class CalculatorImeService :
         lastAutoCorrectedSentenceKey = ""
         deleteSameWordCount = 0
         lastSpaceTapTimeMs = 0L
+        clearSelectedTranslation()
         currentWord = extractWordBeforeCursor()
         syncAutoCapsFromContext()
+        requestCurrentSelection()
         refreshPreview()
     }
 
@@ -160,6 +165,11 @@ class CalculatorImeService :
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         currentWord = extractWordBeforeCursor()
         syncAutoCapsFromContext()
+        if (newSelStart >= 0 && newSelEnd >= 0 && newSelStart != newSelEnd) {
+            requestSelectedText(newSelStart, newSelEnd)
+        } else {
+            clearSelectedTranslation()
+        }
         refreshPreview()
     }
 
@@ -406,23 +416,117 @@ class CalculatorImeService :
 
     private fun refreshPreview() {
         val ic = currentInputConnection
-        val selected = ic?.getSelectedText(0)?.toString()?.trim().orEmpty()
-        if (selected != lastSelectedText) {
-            lastSelectedText = selected
-            translateJob?.cancel()
-            if (selected.isEmpty()) {
-                selectedTranslation = null
-            } else {
-                translateJob = serviceScope.launch {
-                    delay(220)
-                    selectedTranslation = EnglishTranslateHelper.translateDynamic(selected)
-                }
-            }
-        }
-
         val before = ic?.getTextBeforeCursor(200, 0)?.toString().orEmpty()
         val calc = SmartOrderCalculator.evaluateAuto(before)
         resultPreview = calc?.textToInsert
+    }
+
+    private fun clearSelectedTranslation() {
+        selectionRequestId += 1L
+        selectionReadJob?.cancel()
+        selectionReadJob = null
+        translateJob?.cancel()
+        translateJob = null
+        lastSelectedText = ""
+        selectedTranslation = null
+    }
+
+    private fun readSelectedTextSafely(
+        connection: android.view.inputmethod.InputConnection,
+        start: Int,
+        end: Int
+    ): String? {
+        val direct = try {
+            connection.getSelectedText(0)?.toString()
+        } catch (_: Exception) {
+            null
+        }
+        if (!direct.isNullOrBlank()) return direct
+
+        // Fallback for editors that expose selection through ExtractedText.
+        return try {
+            val extracted = connection.getExtractedText(ExtractedTextRequest(), 0)
+                ?: return null
+            val text = extracted.text ?: return null
+            val relativeStart = minOf(extracted.selectionStart, extracted.selectionEnd)
+            val relativeEnd = maxOf(extracted.selectionStart, extracted.selectionEnd)
+            if (relativeStart >= 0 && relativeEnd > relativeStart && relativeEnd <= text.length) {
+                text.subSequence(relativeStart, relativeEnd).toString()
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun requestCurrentSelection() {
+        val connection = currentInputConnection ?: return
+        try {
+            val extracted = connection.getExtractedText(ExtractedTextRequest(), 0)
+            if (extracted != null &&
+                extracted.selectionStart >= 0 &&
+                extracted.selectionEnd >= 0 &&
+                extracted.selectionStart != extracted.selectionEnd
+            ) {
+                requestSelectedText(extracted.selectionStart, extracted.selectionEnd)
+                return
+            }
+        } catch (_: Exception) {
+            // Fall through to the direct selected-text query.
+        }
+
+        val direct = try {
+            connection.getSelectedText(0)?.toString()
+        } catch (_: Exception) {
+            null
+        }
+        if (!direct.isNullOrBlank()) {
+            requestSelectedText(0, 1)
+        }
+    }
+
+    private fun requestSelectedText(start: Int, end: Int) {
+        val requestId = ++selectionRequestId
+        selectionReadJob?.cancel()
+        translateJob?.cancel()
+        selectedTranslation = null
+
+        val connection = currentInputConnection ?: return
+        selectionReadJob = serviceScope.launch {
+            // Some editors publish selection coordinates before selected text is readable.
+            val retryDelays = longArrayOf(0L, 70L, 160L, 320L)
+            var selected: String? = null
+            for (waitMs in retryDelays) {
+                if (waitMs > 0L) delay(waitMs)
+                if (requestId != selectionRequestId || connection !== currentInputConnection) return@launch
+                selected = readSelectedTextSafely(connection, start, end)
+                if (!selected.isNullOrBlank()) break
+            }
+
+            val normalized = selected?.trim().orEmpty()
+            if (normalized.isEmpty()) {
+                if (requestId == selectionRequestId) {
+                    lastSelectedText = ""
+                    selectedTranslation = null
+                }
+                return@launch
+            }
+
+            if (normalized == lastSelectedText) return@launch
+            lastSelectedText = normalized
+            translateJob?.cancel()
+            translateJob = serviceScope.launch {
+                delay(100L)
+                val result = EnglishTranslateHelper.translateDynamic(normalized)
+                if (requestId == selectionRequestId &&
+                    connection === currentInputConnection &&
+                    lastSelectedText == normalized
+                ) {
+                    selectedTranslation = result
+                }
+            }
+        }
     }
 
     private fun applyTranslation(translated: String) {
@@ -466,10 +570,8 @@ class CalculatorImeService :
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-    }
-
-    private fun unusedOnDestroyPlaceholder() {
+        selectionRequestId += 1L
+        selectionReadJob?.cancel()
         translateJob?.cancel()
         serviceScope.cancel()
         EnglishTranslateHelper.close()

@@ -85,27 +85,42 @@ object EnglishTranslateHelper {
     private val vietnameseSpecificChars =
         "ăắằẳẵặâấầẩẫậđêếềểễệôốồổỗộơớờởỡợưứừửữựáàảãạéèẻẽẹíìỉĩịóòỏõọúùủũụýỳỷỹỵ"
 
-    private val zhToViTranslator: Translator by lazy {
-        val options = TranslatorOptions.Builder()
-            .setSourceLanguage(TranslateLanguage.CHINESE)
-            .setTargetLanguage(TranslateLanguage.VIETNAMESE)
-            .build()
-        Translation.getClient(options)
+    private val translatorLock = Any()
+
+    @Volatile private var zhToViTranslator: Translator? = null
+    @Volatile private var viToEnTranslator: Translator? = null
+    @Volatile private var enToViTranslator: Translator? = null
+
+    @Volatile private var zhViReady = false
+    @Volatile private var viEnReady = false
+    @Volatile private var enViReady = false
+
+    private fun getZhToViTranslator(): Translator = synchronized(translatorLock) {
+        zhToViTranslator ?: Translation.getClient(
+            TranslatorOptions.Builder()
+                .setSourceLanguage(TranslateLanguage.CHINESE)
+                .setTargetLanguage(TranslateLanguage.VIETNAMESE)
+                .build()
+        ).also { zhToViTranslator = it }
     }
 
-    private val viToEnTranslator: Translator by lazy {
-        val options = TranslatorOptions.Builder()
-            .setSourceLanguage(TranslateLanguage.VIETNAMESE)
-            .setTargetLanguage(TranslateLanguage.ENGLISH)
-            .build()
-        Translation.getClient(options)
+    private fun getViToEnTranslator(): Translator = synchronized(translatorLock) {
+        viToEnTranslator ?: Translation.getClient(
+            TranslatorOptions.Builder()
+                .setSourceLanguage(TranslateLanguage.VIETNAMESE)
+                .setTargetLanguage(TranslateLanguage.ENGLISH)
+                .build()
+        ).also { viToEnTranslator = it }
     }
 
-    @Volatile
-    private var zhViReady = false
-
-    @Volatile
-    private var viEnReady = false
+    private fun getEnToViTranslator(): Translator = synchronized(translatorLock) {
+        enToViTranslator ?: Translation.getClient(
+            TranslatorOptions.Builder()
+                .setSourceLanguage(TranslateLanguage.ENGLISH)
+                .setTargetLanguage(TranslateLanguage.VIETNAMESE)
+                .build()
+        ).also { enToViTranslator = it }
+    }
 
     private fun containsChinese(text: String): Boolean {
         return text.any { ch ->
@@ -146,54 +161,69 @@ object EnglishTranslateHelper {
     }
 
     suspend fun translateDynamic(selectedRaw: String?): String? {
-        val text = selectedRaw?.trim().orEmpty()
-        if (text.isEmpty()) return null
+        val text = selectedRaw
+            ?.replace(Regex("\\s+"), " ")
+            ?.trim()
+            .orEmpty()
+        if (text.isEmpty() || text.length > 4000) return null
 
-        if (containsChinese(text)) {
-            val key = "ZH_VI:$text"
-            cache[key]?.let { return it }
-            val compact = text.replace(Regex("\\s+"), "")
-            zhToViExact[compact]?.let { exact ->
-                cache[key] = exact
-                return exact
+        val route = when {
+            containsChinese(text) -> {
+                val compact = text.replace(Regex("\\s+"), "")
+                zhToViExact[compact]?.let { exact ->
+                    cache["ZH_VI:$text"] = exact
+                    return exact
+                }
+                TranslationRoute("ZH_VI", getZhToViTranslator(), zhViReady, { zhViReady = true }, true)
             }
-            if (!ensureReady(zhToViTranslator, zhViReady) { zhViReady = true }) return null
-            val out = try {
-                shortenVietnamese(zhToViTranslator.translate(text).await())
-            } catch (_: Exception) {
-                null
-            }
-            if (!out.isNullOrBlank()) {
-                cache[key] = out
-                return out
-            }
-            return null
+            containsVietnameseDiacritics(text) ->
+                TranslationRoute("VI_EN", getViToEnTranslator(), viEnReady, { viEnReady = true }, false)
+            text.any { it.isLetter() } && text.all { it.code < 128 || it.isWhitespace() } ->
+                TranslationRoute("EN_VI", getEnToViTranslator(), enViReady, { enViReady = true }, true)
+            else -> return null
         }
 
-        if (containsVietnameseDiacritics(text)) {
-            val key = "VI_EN:$text"
-            cache[key]?.let { return it }
-            if (!ensureReady(viToEnTranslator, viEnReady) { viEnReady = true }) return null
-            val out = try {
-                viToEnTranslator.translate(text).await().trim()
-            } catch (_: Exception) {
-                null
-            }
-            if (!out.isNullOrBlank()) {
-                cache[key] = out
-                return out
-            }
-            return null
-        }
+        val key = "${route.prefix}:$text"
+        cache[key]?.let { return it }
+        if (!ensureReady(route.translator, route.ready, route.markReady)) return null
 
-        return null
+        return try {
+            val raw = route.translator.translate(text).await()
+            val translated = if (route.shorten) shortenVietnamese(raw) else raw.trim()
+            if (translated.isBlank()) null else {
+                cache[key] = translated
+                translated
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
+    private data class TranslationRoute(
+        val prefix: String,
+        val translator: Translator,
+        val ready: Boolean,
+        val markReady: () -> Unit,
+        val shorten: Boolean
+    )
+
     fun close() {
-        try {
-            zhToViTranslator.close()
-            viToEnTranslator.close()
-        } catch (_: Exception) {
+        val translators = synchronized(translatorLock) {
+            listOfNotNull(zhToViTranslator, viToEnTranslator, enToViTranslator).also {
+                zhToViTranslator = null
+                viToEnTranslator = null
+                enToViTranslator = null
+                zhViReady = false
+                viEnReady = false
+                enViReady = false
+            }
+        }
+        translators.forEach { translator ->
+            try {
+                translator.close()
+            } catch (_: Exception) {
+                // Ignore errors while releasing an ML Kit client.
+            }
         }
     }
 }
