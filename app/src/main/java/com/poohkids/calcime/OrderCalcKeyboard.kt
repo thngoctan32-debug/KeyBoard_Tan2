@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -158,16 +159,14 @@ fun OrderCalcKeyboard(
         listOf("z", "x", "c", "v", "b", "n", "m")
     )
     val page1Rows = listOf(
-        listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
         listOf("~", "`", "|", "•", "√", "π", "÷", "×", "¶", "Δ"),
         listOf("@", "#", "$", "%", "&", "-", "+", "(", ")", "/"),
         listOf("*", "\"", "'", ":", ";", "!", "?")
     )
     val page2Rows = listOf(
-        listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
         listOf("~", "`", "|", "•", "√", "π", "÷", "×", "¶", "Δ"),
         listOf("£", "¢", "€", "¥", "^", "°", "=", "{", "}", "…"),
-        listOf("\\", "©", "®", "™", "%", "[", "]")
+        listOf("\\", "©", "®", "™", "<", ">", "[", "]")
     )
 
     fun formatKeyLabel(raw: String): String {
@@ -323,7 +322,7 @@ fun OrderCalcKeyboard(
                         }
                         Box(
                             modifier = Modifier
-                                .weight(2.25f)
+                                .weight(1.5f)
                                 .height(44.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(shiftBg)
@@ -338,6 +337,29 @@ fun OrderCalcKeyboard(
                                 fontSize = 28.sp,
                                 fontWeight = FontWeight.Normal,
                                 color = shiftFg,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.scale(scaleX = 3f, scaleY = 1f)
+                            )
+                        }
+                    } else if (symbolPage == SymbolPage.PAGE_1 && rowIndex == 2) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1.5f)
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(keyGray)
+                                .clickable {
+                                    dismissPopup()
+                                    onCycleSymbolPage()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "= \\ <",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Color(0xFF3A3D42),
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -368,10 +390,10 @@ fun OrderCalcKeyboard(
                         )
                     }
 
-                    if (symbolPage == SymbolPage.NONE && rowIndex == 2) {
+                    if ((symbolPage == SymbolPage.NONE || symbolPage == SymbolPage.PAGE_1) && rowIndex == 2) {
                         Box(
                             modifier = Modifier
-                                .weight(2.25f)
+                                .weight(1.5f)
                                 .height(44.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(keyGray)
@@ -421,7 +443,7 @@ fun OrderCalcKeyboard(
             ) {
                 val leftLabel = when (symbolPage) {
                     SymbolPage.NONE -> "?123"
-                    SymbolPage.PAGE_1 -> "= \\ <"
+                    SymbolPage.PAGE_1 -> "?123"
                     SymbolPage.PAGE_2 -> "ABC"
                 }
                 Box(
@@ -432,7 +454,11 @@ fun OrderCalcKeyboard(
                         .background(keyGray)
                         .clickable {
                             dismissPopup()
-                            if (symbolPage == SymbolPage.PAGE_2) onBackToQwerty() else onCycleSymbolPage()
+                            if (symbolPage == SymbolPage.PAGE_1 || symbolPage == SymbolPage.PAGE_2) {
+                                onBackToQwerty()
+                            } else {
+                                onCycleSymbolPage()
+                            }
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -467,7 +493,7 @@ fun OrderCalcKeyboard(
 
                 var spaceFlash by remember { mutableStateOf(false) }
                 val spaceBg by animateColorAsState(
-                    targetValue = if (spaceFlash) Color(0xFFFFE0B2) else keyGray,
+                    targetValue = if (spaceFlash) Color(0xFFDDE3EA) else keyGray,
                     animationSpec = tween(durationMillis = 90),
                     label = "space_flash"
                 )
@@ -631,7 +657,7 @@ private fun ActionKeyBox(
     val flashScope = rememberCoroutineScope()
     val effectiveBg by animateColorAsState(
         targetValue = when {
-            flashActive || isPressed -> Color(0xFFFFE0B2)
+            flashActive || isPressed -> Color(0xFFDDE3EA)
             else -> bg
         },
         animationSpec = tween(durationMillis = 90),
@@ -852,7 +878,7 @@ private fun OtpNumericPadPanel(
             ActionKeyBox(
                 label = "↵",
                 hint = null,
-                bg = Color(0xFFFFE0B2),
+                bg = Color(0xFFDDE3EA),
                 fg = Color(0xFF2B2E33),
                 labelSize = 22.sp,
                 modifier = Modifier

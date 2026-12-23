@@ -146,6 +146,7 @@ private fun ShortcutManagerScreen(context: ComponentActivity) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(
                 start = 16.dp,
                 end = 16.dp,
