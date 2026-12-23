@@ -401,8 +401,7 @@ private fun ShortcutManagerScreen(context: ComponentActivity) {
                                 cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
                             )
                         }
-                    }
-        },
+                    },
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
             items(mergedList, key = { it.key }) { (k, entry) ->
@@ -455,6 +454,7 @@ private fun ShortcutManagerScreen(context: ComponentActivity) {
                     }
                 }
             }
+        }
         }
     }
 }

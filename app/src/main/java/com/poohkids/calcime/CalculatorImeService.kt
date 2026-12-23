@@ -7,6 +7,7 @@ import android.inputmethodservice.InputMethodService
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -60,6 +61,8 @@ class CalculatorImeService :
     private var shiftMode by mutableStateOf(ShiftMode.AUTO_CAPS)
     private var showEmojiPicker by mutableStateOf(false)
     private var recentEmojis by mutableStateOf<List<String>>(emptyList())
+    private var activeOtp by mutableStateOf<OtpEntry?>(null)
+    private var forceOtpKeypad by mutableStateOf(false)
 
     private var currentWord = ""
     private var prevWord: String? = null
@@ -77,7 +80,6 @@ class CalculatorImeService :
         if (entry != null) {
             forceOtpKeypad = true
         }
-        renderKeyboard()
     }
 
     override fun onCreate() {

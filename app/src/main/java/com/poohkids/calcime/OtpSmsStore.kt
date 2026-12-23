@@ -30,7 +30,7 @@ object OtpSmsStore {
     fun extractOtpFromMessage(sender: String, body: String): String? {
         val lower = body.lowercase()
         val hasKeyword = otpKeywords.any { lower.contains(it) }
-        val match = Regex("(?<!\d)\d{4,8}(?!\d)").find(body) ?: return null
+        val match = Regex("(?<!\\d)\\d{4,8}(?!\\d)").find(body) ?: return null
         val code = match.value
         // Tránh nhận nhầm năm 4 chữ số nếu không có từ khóa OTP/ngân hàng
         if (!hasKeyword && code.length == 4 && (code.startsWith("19") || code.startsWith("20"))) {

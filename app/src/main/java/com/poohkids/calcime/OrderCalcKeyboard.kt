@@ -801,82 +801,67 @@ private fun OtpNumericPadPanel(
             ) {
                 row.forEach { label ->
                     ActionKeyBox(
+                        label = label,
+                        hint = null,
+                        bg = Color(0xFFFFFFFF),
+                        fg = Color(0xFF1F2329),
+                        labelSize = if (label == "␣") 22.sp else 26.sp,
                         modifier = Modifier
                             .weight(1f)
                             .height(54.dp),
-                        bg = Color(0xFFFFFFFF),
-                        cornerRadius = 10.dp,
                         onTap = {
                             if (label == "␣") onSpace() else onKeyPress(label)
-                        }
-                    ) {
-                        Text(
-                            text = if (label == "␣") "␣" else label,
-                            fontSize = if (label == "␣") 22.sp else 26.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFF1F2329),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+                        },
+                        onLongPress = {},
+                        onCommitOption = {}
+                    )
                 }
             }
         }
 
-        // Hàng điều khiển gọn dưới cùng: ABC | ⌫ | ↵
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             ActionKeyBox(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(46.dp),
+                label = "ABC",
+                hint = null,
                 bg = Color(0xFFD6DAE0),
-                cornerRadius = 10.dp,
-                onTap = { onExitOtpKeypad() }
-            ) {
-                Text(
-                    text = "ABC",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF2B2E33),
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-            ActionKeyBox(
+                fg = Color(0xFF2B2E33),
+                labelSize = 15.sp,
                 modifier = Modifier
                     .weight(1f)
                     .height(46.dp),
+                onTap = { onExitOtpKeypad() },
+                onLongPress = {},
+                onCommitOption = {}
+            )
+            ActionKeyBox(
+                label = "⌫",
+                hint = null,
                 bg = Color(0xFFD6DAE0),
-                cornerRadius = 10.dp,
-                onTap = { onBackspaceStep() }
-            ) {
-                Text(
-                    text = "⌫",
-                    fontSize = 20.sp,
-                    color = Color(0xFF2B2E33),
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-            ActionKeyBox(
+                fg = Color(0xFF2B2E33),
+                labelSize = 20.sp,
                 modifier = Modifier
                     .weight(1f)
                     .height(46.dp),
+                onTap = { onBackspaceStep() },
+                onLongPress = {},
+                onCommitOption = {}
+            )
+            ActionKeyBox(
+                label = "↵",
+                hint = null,
                 bg = Color(0xFFFFE0B2),
-                cornerRadius = 10.dp,
-                onTap = { onEnter() }
-            ) {
-                Text(
-                    text = "↵",
-                    fontSize = 22.sp,
-                    color = Color(0xFF2B2E33),
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+                fg = Color(0xFF2B2E33),
+                labelSize = 22.sp,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(46.dp),
+                onTap = { onEnter() },
+                onLongPress = {},
+                onCommitOption = {}
+            )
         }
     }
 }
