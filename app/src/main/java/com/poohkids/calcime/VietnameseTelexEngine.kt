@@ -1,0 +1,249 @@
+package com.poohkids.calcime
+
+object VietnameseTelexEngine {
+    private val circumflexMap = mapOf(
+        'a' to 'â', 'A' to 'Â',
+        'e' to 'ê', 'E' to 'Ê',
+        'o' to 'ô', 'O' to 'Ô'
+    )
+    private val hornMap = mapOf(
+        'o' to 'ơ', 'O' to 'Ơ',
+        'u' to 'ư', 'U' to 'Ư'
+    )
+    private val breveMap = mapOf(
+        'a' to 'ă', 'A' to 'Ă'
+    )
+
+    private val vowelTable = arrayOf(
+        "aáàảãạ", "ăắằẳẵặ", "âấầẩẫậ",
+        "eéèẻẽẹ", "êếềểễệ",
+        "iíìỉĩị",
+        "oóòỏõọ", "ôốồổỗộ", "ơớờởỡợ",
+        "uúùủũụ", "ưứừửữự",
+        "yýỳỷỹỵ"
+    )
+
+    private val toneKeys = mapOf(
+        's' to 1, 'f' to 2, 'r' to 3, 'x' to 4, 'j' to 5, 'z' to 0
+    )
+
+    private val englishWords = setOf(
+        "ok", "okay", "ship", "size", "bill", "sale", "shop", "live", "feed", "fix",
+        "check", "chat", "call", "text", "link", "app", "web", "code", "load", "sync",
+        "free", "vip", "combo", "set", "box", "mini", "max", "pro", "plus", "lite",
+        "zalo", "facebook", "tiktok", "shopee", "taobao", "wechat", "alipay", "order",
+        "hello", "hi", "hey", "thanks", "thank", "please", "sorry", "yes", "no", "why",
+        "what", "when", "where", "who", "how", "good", "bad", "nice", "great", "price",
+        "cost", "total", "item", "items", "stock", "ready", "send", "sent", "tracking",
+        "refund", "return", "discount", "coupon", "weight", "color", "colour", "model",
+        "deadline", "file", "test", "email", "mail", "voice", "video", "photo", "image",
+        "kg", "ml", "cm", "mm", "vnd", "usd", "cny", "rmb"
+    )
+
+    private val vietnameseChars =
+        "aáàảãạăắằẳẵặâấầẩẫậeéèẻẽẹêếềểễệiíìỉĩịoóòỏõọôốồổỗộơớờởỡợuúùủũụưứừửữựyýỳỷỹỵđ"
+
+    fun isEnglishWord(word: String): Boolean {
+        val clean = word.trim().lowercase()
+        if (clean.isEmpty()) return false
+        if (clean in englishWords) return true
+        // Nếu đã có dấu tiếng Việt đặc trưng hoặc đ/Đ thì không phải tiếng Anh thuần
+        if (clean.any { it in "ăâêôơưđáàảãạéèẻẽẹíìỉĩịóòỏõọúùủũụýỳỷỹỵ" }) return false
+        // Phụ âm ngoại lai f, j, w, z (trừ khi đang gõ Telex w ở âm tiết Việt)
+        if (clean.any { it in "fjz" } && clean.length >= 2) return true
+        return false
+    }
+
+    fun isLikelyNonVietnamese(word: String): Boolean = isEnglishWord(word)
+
+    fun processKey(currentWord: String, key: String): String {
+        if (key.length != 1) return currentWord + key
+        val ch = key[0]
+        val lower = ch.lowercaseChar()
+
+        if (currentWord.isEmpty()) return key
+
+        // Nếu từ đã được xác định là tiếng Anh -> bỏ qua toàn bộ dấu & âm Telex, gõ thẳng
+        if (isEnglishWord(currentWord)) {
+            return currentWord + ch
+        }
+
+        // dd -> đ (ưu tiên trái -> phải ở đầu âm tiết)
+        if (lower == 'd' && currentWord.last().lowercaseChar() == 'd') {
+            val isUpper = currentWord.last().isUpperCase()
+            return currentWord.dropLast(1) + if (isUpper) 'Đ' else 'đ'
+        }
+
+        // Xử lý phím 'w': ưu tiên từ trái qua phải (ươ, ư, ơ, ă)
+        if (lower == 'w') {
+            // 1. Cụm uo -> ươ (ví dụ: duocw -> được, nuocw -> nước)
+            for (i in 0 until currentWord.length - 1) {
+                val b1 = getBaseVowel(currentWord[i]).lowercaseChar()
+                val b2 = getBaseVowel(currentWord[i + 1]).lowercaseChar()
+                if (b1 == 'u' && b2 == 'o') {
+                    val (_, t1) = splitVowel(currentWord[i])
+                    val (_, t2) = splitVowel(currentWord[i + 1])
+                    val tone = if (t1 != 0) t1 else t2
+                    val uChar = if (currentWord[i].isUpperCase()) 'Ư' else 'ư'
+                    val oChar = if (currentWord[i + 1].isUpperCase()) 'Ơ' else 'ơ'
+                    return currentWord.substring(0, i) +
+                        applyTone(uChar, 0) +
+                        applyTone(oChar, tone) +
+                        currentWord.substring(i + 2)
+                }
+            }
+
+            // 2. Nguyên âm đầu tiên từ trái sang phải có thể nhận móc/trăng (a -> ă, o -> ơ, u -> ư)
+            val firstIdx = currentWord.indices.firstOrNull { idx ->
+                val b = getBaseVowel(currentWord[idx]).lowercaseChar()
+                b == 'a' || b == 'o' || b == 'u'
+            }
+            if (firstIdx != null) {
+                val (base, tone) = splitVowel(currentWord[firstIdx])
+                val target = when (base.lowercaseChar()) {
+                    'a' -> breveMap[base]
+                    'o', 'u' -> hornMap[base]
+                    else -> null
+                }
+                if (target != null) {
+                    return currentWord.substring(0, firstIdx) +
+                        applyTone(target, tone) +
+                        currentWord.substring(firstIdx + 1)
+                }
+            }
+            return currentWord + ch
+        }
+
+        // Xử lý mũ a/e/o (ưu tiên từ trái qua phải trong âm tiết)
+        if (lower in listOf('a', 'e', 'o')) {
+            val targetIdx = currentWord.indices.firstOrNull { idx ->
+                getBaseVowel(currentWord[idx]).lowercaseChar() == lower
+            }
+            if (targetIdx != null) {
+                val between = currentWord.substring(targetIdx + 1)
+                val hasOtherBaseVowel = between.any { isVowel(it) && getBaseVowel(it).lowercaseChar() != lower }
+                if (!hasOtherBaseVowel && between.length <= 2) {
+                    val (base, tone) = splitVowel(currentWord[targetIdx])
+                    val target = circumflexMap[base]
+                    if (target != null) {
+                        return currentWord.substring(0, targetIdx) +
+                            applyTone(target, tone) +
+                            between
+                    }
+                }
+            }
+        }
+
+        // Dấu thanh s, f, r, x, j, z: áp dụng theo phím dấu nhấn cuối cùng (truyền thống)
+        val tone = toneKeys[lower]
+        if (tone != null) {
+            val vowelPositions = currentWord.indices.filter { isVowel(currentWord[it]) }
+            if (vowelPositions.isNotEmpty()) {
+                val clearedWord = buildString {
+                    for (i in currentWord.indices) {
+                        val c = currentWord[i]
+                        if (i in vowelPositions) {
+                            val (b, _) = splitVowel(c)
+                            append(applyTone(b, 0))
+                        } else {
+                            append(c)
+                        }
+                    }
+                }
+                val oldToneOnTarget = splitVowel(currentWord[pickTonePosition(currentWord, vowelPositions)]).second
+                if (oldToneOnTarget == tone && tone != 0) {
+                    return clearedWord + ch
+                }
+                if (tone == 0) {
+                    return clearedWord
+                }
+                val targetIdx = pickTraditionalTonePosition(clearedWord, vowelPositions)
+                val (base, _) = splitVowel(clearedWord[targetIdx])
+                val newChar = applyTone(base, tone)
+                return clearedWord.substring(0, targetIdx) +
+                    newChar +
+                    clearedWord.substring(targetIdx + 1)
+            }
+        }
+
+        return currentWord + ch
+    }
+
+    private fun pickTonePosition(word: String, positions: List<Int>): Int =
+        pickTraditionalTonePosition(word, positions)
+
+    private fun pickTraditionalTonePosition(word: String, positions: List<Int>): Int {
+        if (positions.size == 1) return positions[0]
+
+        val special = positions.firstOrNull {
+            val c = word[it].lowercaseChar()
+            c in "âấầẩẫậêếềểễệôốồổỗộăắằẳẵặơớờởỡợưứừửữự"
+        }
+        if (special != null) return special
+
+        val filtered = positions.filterNot { idx ->
+            val prev = if (idx > 0) word[idx - 1].lowercaseChar() else ' '
+            val cur = getBaseVowel(word[idx]).lowercaseChar()
+            (prev == 'q' && cur == 'u') || (prev == 'g' && cur == 'i' && positions.size > 1)
+        }
+        val active = if (filtered.isNotEmpty()) filtered else positions
+        if (active.size == 1) return active[0]
+
+        val hasTrailingConsonant = active.last() + 1 < word.length && !isVowel(word[active.last() + 1])
+        val firstBase = getBaseVowel(word[active[0]]).lowercaseChar()
+        val secondBase = getBaseVowel(word[active[1]]).lowercaseChar()
+
+        if (hasTrailingConsonant) {
+            return if (active.size >= 3) active[1] else active[active.size - 1]
+        }
+
+        if ((firstBase == 'o' && secondBase in listOf('a', 'e')) ||
+            (firstBase == 'u' && secondBase == 'y')
+        ) {
+            return active[1]
+        }
+
+        return active[0]
+    }
+
+    private fun isVowel(c: Char): Boolean {
+        val lc = c.lowercaseChar()
+        return vowelTable.any { lc in it }
+    }
+
+    private fun getBaseVowel(c: Char): Char {
+        val isUpper = c.isUpperCase()
+        val lc = c.lowercaseChar()
+        for (row in vowelTable) {
+            if (lc in row) {
+                return if (isUpper) row[0].uppercaseChar() else row[0]
+            }
+        }
+        return c
+    }
+
+    private fun splitVowel(c: Char): Pair<Char, Int> {
+        val isUpper = c.isUpperCase()
+        val lc = c.lowercaseChar()
+        for (row in vowelTable) {
+            val idx = row.indexOf(lc)
+            if (idx >= 0) {
+                val base = if (isUpper) row[0].uppercaseChar() else row[0]
+                return base to idx
+            }
+        }
+        return c to 0
+    }
+
+    private fun applyTone(base: Char, tone: Int): Char {
+        val isUpper = base.isUpperCase()
+        val lc = base.lowercaseChar()
+        for (row in vowelTable) {
+            if (row[0] == lc) {
+                val res = row[tone.coerceIn(0, 5)]
+                return if (isUpper) res.uppercaseChar() else res
+            }
+        }
+        return base
+    }
+}
