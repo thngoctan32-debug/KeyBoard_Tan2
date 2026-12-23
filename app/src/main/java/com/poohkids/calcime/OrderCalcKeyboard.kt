@@ -121,10 +121,6 @@ fun OrderCalcKeyboard(
     onKeyPress: (String) -> Unit,
     onSpace: () -> Unit,
     onBackspaceStep: () -> Unit,
-    activeOtp: OtpEntry? = null,
-    forceOtpKeypad: Boolean = false,
-    onFillOtp: (String) -> Unit = {},
-    onExitOtpKeypad: () -> Unit = {},
     onEnter: () -> Unit,
     showEmojiPicker: Boolean,
     recentEmojis: List<String>,
@@ -494,7 +490,7 @@ fun OrderCalcKeyboard(
                 var spaceFlash by remember { mutableStateOf(false) }
                 val spaceBg by animateColorAsState(
                     targetValue = if (spaceFlash) Color(0xFFDDE3EA) else keyGray,
-                    animationSpec = tween(durationMillis = 90),
+                    animationSpec = tween(durationMillis = 70),
                     label = "space_flash"
                 )
                 Box(
@@ -512,7 +508,7 @@ fun OrderCalcKeyboard(
                                     try {
                                         tryAwaitRelease()
                                     } finally {
-                                        scope.launch { delay(95L); spaceFlash = false }
+                                        scope.launch { delay(65L); spaceFlash = false }
                                     }
                                 }
                             )
@@ -660,7 +656,7 @@ private fun ActionKeyBox(
             flashActive || isPressed -> Color(0xFFDDE3EA)
             else -> bg
         },
-        animationSpec = tween(durationMillis = 90),
+        animationSpec = tween(durationMillis = 70),
         label = "key_flash"
     )
 
@@ -673,25 +669,26 @@ private fun ActionKeyBox(
                 detectTapGestures(
                     onPress = {
                         triggeredLongPress = false
+                        flashActive = true
                         val primaryOption = longPressMap[label.lowercase()]?.firstOrNull()
                         val job = if (primaryOption != null) {
-                            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate).launch {
+                            flashScope.launch {
                                 delay(420L)
                                 triggeredLongPress = true
                                 onCommitOption(primaryOption)
                             }
                         } else null
-                        try {
+                        val released = try {
                             tryAwaitRelease()
                         } finally {
                             job?.cancel()
                         }
-                    },
-                    onTap = {
-                        if (!triggeredLongPress) {
-                            flashActive = true
-                            flashScope.launch { delay(95L); flashActive = false }
+                        if (released && !triggeredLongPress) {
                             onTap()
+                        }
+                        flashScope.launch {
+                            delay(65L)
+                            flashActive = false
                         }
                     },
                     onLongPress = {
@@ -765,129 +762,5 @@ private fun BlackGlobeIcon(color: Color, modifier: Modifier = Modifier) {
             end = Offset(cx + radius * 0.85f, cy + radius * 0.45f),
             strokeWidth = strokeWidth * 0.85f
         )
-    }
-}
-
-
-@Composable
-private fun OtpNumericPadPanel(
-    activeOtp: OtpEntry?,
-    onKeyPress: (String) -> Unit,
-    onSpace: () -> Unit,
-    onBackspaceStep: () -> Unit,
-    onEnter: () -> Unit,
-    onFillOtp: (String) -> Unit,
-    onExitOtpKeypad: () -> Unit
-) {
-    val rows = listOf(
-        listOf("7", "8", "9"),
-        listOf("4", "5", "6"),
-        listOf("1", "2", "3"),
-        listOf("␣", "0", ",")
-    )
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Color(0xFFEAECEF))
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        if (activeOtp != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFFFFF3E0))
-                    .clickable { onFillOtp(activeOtp.code) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "OTP SMS: ${activeOtp.code} (chạm để điền)",
-                    color = Color(0xFFB35300),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Text(
-                    text = "Chuyển ABC",
-                    color = Color(0xFF45484E),
-                    fontSize = 12.sp,
-                    modifier = Modifier.clickable { onExitOtpKeypad() }
-                )
-            }
-        }
-
-        rows.forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                row.forEach { label ->
-                    ActionKeyBox(
-                        label = label,
-                        hint = null,
-                        bg = Color(0xFFFFFFFF),
-                        fg = Color(0xFF1F2329),
-                        labelSize = if (label == "␣") 22.sp else 26.sp,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(54.dp),
-                        onTap = {
-                            if (label == "␣") onSpace() else onKeyPress(label)
-                        },
-                        onLongPress = {},
-                        onCommitOption = {}
-                    )
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            ActionKeyBox(
-                label = "ABC",
-                hint = null,
-                bg = Color(0xFFD6DAE0),
-                fg = Color(0xFF2B2E33),
-                labelSize = 15.sp,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(46.dp),
-                onTap = { onExitOtpKeypad() },
-                onLongPress = {},
-                onCommitOption = {}
-            )
-            ActionKeyBox(
-                label = "⌫",
-                hint = null,
-                bg = Color(0xFFD6DAE0),
-                fg = Color(0xFF2B2E33),
-                labelSize = 20.sp,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(46.dp),
-                onTap = { onBackspaceStep() },
-                onLongPress = {},
-                onCommitOption = {}
-            )
-            ActionKeyBox(
-                label = "↵",
-                hint = null,
-                bg = Color(0xFFDDE3EA),
-                fg = Color(0xFF2B2E33),
-                labelSize = 22.sp,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(46.dp),
-                onTap = { onEnter() },
-                onLongPress = {},
-                onCommitOption = {}
-            )
-        }
     }
 }

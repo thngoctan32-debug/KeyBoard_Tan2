@@ -7,7 +7,6 @@ import android.inputmethodservice.InputMethodService
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
-import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -61,8 +60,6 @@ class CalculatorImeService :
     private var shiftMode by mutableStateOf(ShiftMode.AUTO_CAPS)
     private var showEmojiPicker by mutableStateOf(false)
     private var recentEmojis by mutableStateOf<List<String>>(emptyList())
-    private var activeOtp by mutableStateOf<OtpEntry?>(null)
-    private var forceOtpKeypad by mutableStateOf(false)
 
     private var currentWord = ""
     private var prevWord: String? = null
@@ -74,18 +71,8 @@ class CalculatorImeService :
     private var lastShiftTapTimeMs = 0L
     private var translateJob: Job? = null
 
-    
-    private val otpListener: (OtpEntry?) -> Unit = { entry ->
-        activeOtp = entry
-        if (entry != null) {
-            forceOtpKeypad = true
-        }
-    }
-
     override fun onCreate() {
         super.onCreate()
-        activeOtp = OtpSmsStore.getActiveOtp(this)
-        OtpSmsStore.addListener(otpListener)
         savedStateController.performRestore(null)
         recentEmojis = ClipboardManagerStore.loadEmojis(this)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
@@ -147,14 +134,6 @@ class CalculatorImeService :
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
-        val variation = (info?.inputType ?: 0) and InputType.TYPE_MASK_VARIATION
-        val cls = (info?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
-        val hint = info?.hintText?.toString()?.lowercase().orEmpty()
-        val isOtpOrNumeric = cls == InputType.TYPE_CLASS_NUMBER ||
-            variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD ||
-            hint.contains("otp") || hint.contains("mã xác") || hint.contains("pin")
-        forceOtpKeypad = isOtpOrNumeric || (activeOtp != null && isOtpOrNumeric)
-
         super.onStartInputView(info, restarting)
         ClipboardManagerStore.captureFromSystemClipboard(this)
         window?.window?.decorView?.let { attachOwners(it) }
@@ -487,7 +466,6 @@ class CalculatorImeService :
     }
 
     override fun onDestroy() {
-        OtpSmsStore.removeListener(otpListener)
         super.onDestroy()
     }
 
