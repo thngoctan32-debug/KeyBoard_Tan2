@@ -114,6 +114,7 @@ fun OrderCalcKeyboard(
     resultPreview: String?,
     shiftMode: ShiftMode,
     onToggleShift: () -> Unit,
+    onShiftHoldChanged: (Boolean) -> Unit = {},
     symbolPage: SymbolPage,
     onCycleSymbolPage: () -> Unit,
     onBackToQwerty: () -> Unit,
@@ -322,9 +323,22 @@ fun OrderCalcKeyboard(
                                 .height(44.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(shiftBg)
-                                .clickable {
-                                    dismissPopup()
-                                    onToggleShift()
+                                .pointerInput(Unit) {
+                                    detectTapGestures(
+                                        onPress = {
+                                            dismissPopup()
+                                            onShiftHoldChanged(true)
+                                            var releasedNormally = false
+                                            try {
+                                                releasedNormally = tryAwaitRelease()
+                                            } finally {
+                                                onShiftHoldChanged(false)
+                                            }
+                                            if (releasedNormally) {
+                                                onToggleShift()
+                                            }
+                                        }
+                                    )
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -445,7 +459,7 @@ fun OrderCalcKeyboard(
                 Box(
                     modifier = Modifier
                         .weight(1.5f)
-                        .height(48.dp)
+                        .height(56.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(keyGray)
                         .clickable {
@@ -496,7 +510,7 @@ fun OrderCalcKeyboard(
                 Box(
                     modifier = Modifier
                         .weight(4.50f)
-                        .height(48.dp)
+                        .height(56.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(spaceBg)
                         .pointerInput(Unit) {
@@ -546,7 +560,7 @@ fun OrderCalcKeyboard(
                 Box(
                     modifier = Modifier
                         .weight(1.5f)
-                        .height(48.dp)
+                        .height(56.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(keyGray)
                         .pointerInput(Unit) {
@@ -662,7 +676,7 @@ private fun ActionKeyBox(
 
     Box(
         modifier = modifier
-            .height(48.dp)
+            .height(56.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(effectiveBg)
             .pointerInput(label, hint) {

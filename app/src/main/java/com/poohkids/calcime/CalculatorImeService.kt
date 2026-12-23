@@ -59,6 +59,7 @@ class CalculatorImeService :
     private var resultPreview by mutableStateOf<String?>(null)
     private var symbolPage by mutableStateOf(SymbolPage.NONE)
     private var shiftMode by mutableStateOf(ShiftMode.AUTO_CAPS)
+    private var shiftBeforeHold: ShiftMode? = null
     private var showEmojiPicker by mutableStateOf(false)
     private var recentEmojis by mutableStateOf<List<String>>(emptyList())
 
@@ -111,6 +112,7 @@ class CalculatorImeService :
                     resultPreview = resultPreview,
                     shiftMode = shiftMode,
                     onToggleShift = { cycleShiftMode() },
+                    onShiftHoldChanged = { holding -> setShiftHold(holding) },
                     symbolPage = symbolPage,
                     onCycleSymbolPage = {
                         symbolPage = when (symbolPage) {
@@ -171,6 +173,21 @@ class CalculatorImeService :
             clearSelectedTranslation()
         }
         refreshPreview()
+    }
+
+    private fun setShiftHold(holding: Boolean) {
+        if (holding) {
+            if (shiftBeforeHold == null) {
+                shiftBeforeHold = shiftMode
+            }
+            shiftMode = ShiftMode.LOCKED
+        } else {
+            val prev = shiftBeforeHold
+            shiftBeforeHold = null
+            if (prev != null) {
+                shiftMode = prev
+            }
+        }
     }
 
     private fun cycleShiftMode() {
