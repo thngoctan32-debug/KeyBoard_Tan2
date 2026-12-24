@@ -22,7 +22,16 @@ object SmartOrderCalculator {
 
         val lastLine = rawBeforeCursor.substringAfterLast('\n')
         val afterColon = lastLine.substringAfter(':', lastLine)
-        val working = afterColon.substringBeforeLast('=').trim()
+        val working = if (afterColon.contains('=')) {
+            val afterFirstEq = afterColon.substringAfter('=').substringBeforeLast('=').trim()
+            val hasTrailingOp = Regex(
+                """[+\-*×x]\s*(?:ship|phí\s*ship|cước|phụ\s*thu)?\s*[0-9]+""",
+                RegexOption.IGNORE_CASE
+            ).containsMatchIn(afterFirstEq)
+            if (hasTrailingOp) afterFirstEq else afterColon.substringBeforeLast('=').trim()
+        } else {
+            afterColon.trim()
+        }
         if (working.isEmpty()) return null
         if (!operatorGuardRegex.containsMatchIn(working)) return null
 
@@ -31,7 +40,7 @@ object SmartOrderCalculator {
         }
 
         val cleaned = withoutWeightParens
-            .replace(Regex("""\bkg\b""", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("""\b(kg|ship|phí\s*ship|cước|phụ\s*thu)\b""", RegexOption.IGNORE_CASE), " ")
             .replace('×', '*')
             .replace('x', '*')
             .replace('−', '-')

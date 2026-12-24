@@ -459,7 +459,7 @@ fun OrderCalcKeyboard(
                 Box(
                     modifier = Modifier
                         .weight(1.5f)
-                        .height(56.dp)
+                        .height(64.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(keyGray)
                         .clickable {
@@ -510,7 +510,7 @@ fun OrderCalcKeyboard(
                 Box(
                     modifier = Modifier
                         .weight(4.50f)
-                        .height(56.dp)
+                        .height(64.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(spaceBg)
                         .pointerInput(Unit) {
@@ -560,7 +560,7 @@ fun OrderCalcKeyboard(
                 Box(
                     modifier = Modifier
                         .weight(1.5f)
-                        .height(56.dp)
+                        .height(64.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(keyGray)
                         .pointerInput(Unit) {
@@ -676,7 +676,7 @@ private fun ActionKeyBox(
 
     Box(
         modifier = modifier
-            .height(56.dp)
+            .height(64.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(effectiveBg)
             .pointerInput(label, hint) {
@@ -687,7 +687,7 @@ private fun ActionKeyBox(
                         val primaryOption = longPressMap[label.lowercase()]?.firstOrNull()
                         val job = if (primaryOption != null) {
                             flashScope.launch {
-                                delay(420L)
+                                delay(600L)
                                 triggeredLongPress = true
                                 onCommitOption(primaryOption)
                             }

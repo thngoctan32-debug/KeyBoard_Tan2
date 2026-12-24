@@ -293,7 +293,7 @@ class CalculatorImeService :
         val now = SystemClock.elapsedRealtime()
         val before = ic.getTextBeforeCursor(8, 0)?.toString().orEmpty()
 
-        val canDoubleSpaceDot = (now - lastSpaceTapTimeMs) in 1..420L &&
+        val canDoubleSpaceDot = (now - lastSpaceTapTimeMs) in 1..480L &&
             before.endsWith(" ") &&
             before.trimEnd().lastOrNull()?.let { it.isLetterOrDigit() || it == ')' || it == 'k' } == true
 
@@ -411,7 +411,7 @@ class CalculatorImeService :
             (deletedWordKey == lastAutoCorrectedWord || currentWord.isEmpty())
         ) {
             deleteSameWordCount += 1
-            if (deleteSameWordCount >= 2) {
+            if (deleteSameWordCount >= 1) {
                 TextShortcutsAndSuggest.suppressSentence(this, sentenceKey)
                 lastAutoCorrectedWord = null
                 deleteSameWordCount = 0

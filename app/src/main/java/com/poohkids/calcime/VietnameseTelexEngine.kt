@@ -63,15 +63,31 @@ object VietnameseTelexEngine {
 
         if (currentWord.isEmpty()) return key
 
-        // Nếu từ đã được xác định là tiếng Anh -> bỏ qua toàn bộ dấu & âm Telex, gõ thẳng
+        val lowerWord = currentWord.lowercase()
+        val hasVietnameseMark = lowerWord.any { it in "ăâêôơưđáàảãạéèẻẽẹíìỉĩịóòỏõọúùủũụýỳỷỹỵ" }
+
+        // Nếu từ đã là tiếng Anh hoặc đang gõ tiền tố của từ tiếng Anh (ví dụ: si -> siz -> size)
         if (isEnglishWord(currentWord)) {
             return currentWord + ch
         }
+        val candidateLower = lowerWord + lower
+        if (!hasVietnameseMark && candidateLower.length >= 3 && englishWords.any { it.startsWith(candidateLower) }) {
+            return currentWord + ch
+        }
 
-        // dd -> đ (ưu tiên trái -> phải ở đầu âm tiết)
-        if (lower == 'd' && currentWord.last().lowercaseChar() == 'd') {
-            val isUpper = currentWord.last().isUpperCase()
-            return currentWord.dropLast(1) + if (isUpper) 'Đ' else 'đ'
+        // dd -> đ (hỗ trợ cả ngay sau 'd' lẫn khi đã gõ dấu mũ/thanh như 'dôd' -> 'đô')
+        if (lower == 'd') {
+            if (currentWord.last().lowercaseChar() == 'd') {
+                val isUpper = currentWord.last().isUpperCase()
+                return currentWord.dropLast(1) + if (isUpper) 'Đ' else 'đ'
+            }
+            if (currentWord.length >= 2 &&
+                currentWord[0].lowercaseChar() == 'd' &&
+                currentWord.substring(1).all { isVowel(it) }
+            ) {
+                val isUpper = currentWord[0].isUpperCase()
+                return (if (isUpper) "Đ" else "đ") + currentWord.substring(1)
+            }
         }
 
         // Xử lý phím 'w': ưu tiên từ trái qua phải (ươ, ư, ơ, ă)
@@ -155,7 +171,12 @@ object VietnameseTelexEngine {
                     return clearedWord + ch
                 }
                 if (tone == 0) {
-                    return clearedWord
+                    val hasAnyTone = vowelPositions.any { splitVowel(currentWord[it]).second != 0 }
+                    return if (hasAnyTone || currentWord.last().lowercaseChar() == 'z') {
+                        clearedWord
+                    } else {
+                        currentWord + ch
+                    }
                 }
                 val targetIdx = pickTraditionalTonePosition(clearedWord, vowelPositions)
                 val (base, _) = splitVowel(clearedWord[targetIdx])
@@ -175,7 +196,7 @@ object VietnameseTelexEngine {
     private fun pickTraditionalTonePosition(word: String, positions: List<Int>): Int {
         if (positions.size == 1) return positions[0]
 
-        val special = positions.firstOrNull {
+        val special = positions.lastOrNull {
             val c = word[it].lowercaseChar()
             c in "âấầẩẫậêếềểễệôốồổỗộăắằẳẵặơớờởỡợưứừửữự"
         }
