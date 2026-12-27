@@ -32,7 +32,7 @@ object VietnameseTelexEngine {
         "check", "chat", "call", "text", "link", "app", "web", "code", "load", "sync",
         "free", "vip", "combo", "set", "box", "mini", "max", "pro", "plus", "lite",
         "zalo", "facebook", "tiktok", "shopee", "taobao", "wechat", "alipay", "order",
-        "hello", "hi", "hey", "thanks", "thank", "please", "sorry", "yes", "no", "why",
+        "hello", "hi", "hey", "thanks", "thank", "please", "sorry", "yes", "why",
         "what", "when", "where", "who", "how", "good", "bad", "nice", "great", "price",
         "cost", "total", "item", "items", "stock", "ready", "send", "sent", "tracking",
         "refund", "return", "discount", "coupon", "weight", "color", "colour", "model",
@@ -71,7 +71,13 @@ object VietnameseTelexEngine {
             return currentWord + ch
         }
         val candidateLower = lowerWord + lower
-        if (!hasVietnameseMark && candidateLower.length >= 3 && englishWords.any { it.startsWith(candidateLower) }) {
+        // Chỉ bỏ qua dấu Telex khi đang gõ tiền tố tiếng Anh không mơ hồ (ví dụ: 'si' + 'z' -> 'siz' cho 'size'),
+        // KHÔNG chặn các từ tiếng Việt phổ biến như 'cos' ('có'), 'cor' ('cỏ'), 'mas' ('má')...
+        val isUnambiguousEnglishPrefix = !hasVietnameseMark && (
+            candidateLower == "siz" ||
+            candidateLower.length >= 4 && englishWords.any { it.startsWith(candidateLower) }
+        )
+        if (isUnambiguousEnglishPrefix) {
             return currentWord + ch
         }
 

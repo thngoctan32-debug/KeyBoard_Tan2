@@ -35,7 +35,20 @@ object AutoCorrectionEngine {
         "tong" to "tổng",
         "gia" to "giá",
         "can" to "cân",
-        "nhe" to "nhé"
+        "nhe" to "nhé",
+        // Đảo chữ phổ biến khi gõ nhanh (kiểu Ngó Sen: "xem phmi" -> "xem phim")
+        "phmi" to "phim",
+        "pihm" to "phim",
+        "xme" to "xem",
+        "mnhi" to "mình",
+        "mihn" to "mình",
+        "bna" to "bạn",
+        "khnog" to "không",
+        "truog" to "trường",
+        "chueyn" to "chuyển",
+        "khona" to "khoản",
+        "tine" to "tiền",
+        "ngoui" to "người"
     )
 
     private val qwertyNeighbors = mapOf(
@@ -66,23 +79,34 @@ object AutoCorrectionEngine {
             "oẻ" to "ỏe", "Oẻ" to "Ỏe", "OẺ" to "ỎE",
             "oẽ" to "õe", "Oẽ" to "Õe", "OẼ" to "ÕE",
             "oẹ" to "ọe", "Oẹ" to "Ọe", "OẸ" to "ỌE",
-            "uỳ" to "tùy".drop(1), "uý" to "túy".drop(1), "uỷ" to "tủy".drop(1), "uỹ" to "tũy".drop(1), "uỵ" to "tụy".drop(1),
             "uỳ" to "ùy", "uý" to "úy", "uỷ" to "ủy", "uỹ" to "ũy", "uỵ" to "ụy",
             "Uỳ" to "Ùy", "Uý" to "Úy", "Uỷ" to "Ủy", "Uỹ" to "Ũy", "Uỵ" to "Ụy"
         )
+        val letterTrail = "a-zA-ZàáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôốồổỗộơớờởỡợùúụủũưứừửữựỳýỵỷỹđĐ"
         for ((oldV, newV) in pairs) {
-            out = out.replace(oldV, newV)
+            // Chỉ áp dụng quy tắc bỏ dấu kiểu mới cho âm tiết mở (không có phụ âm cuối).
+            // Giữ nguyên các từ có phụ âm cuối như "toàn", "hoạt", "loại", "ngoài", "hoài"...
+            val regex = Regex(Regex.escape(oldV) + "(?![" + letterTrail + "])")
+            out = out.replace(regex, newV)
         }
         return out
     }
 
     fun splitGluedWords(text: String): String {
-        // Ví dụ: đangở -> đang ở (chữ thường liền sau nguyên âm có dấu không nằm trong âm tiết chuẩn)
-        return text.replace(Regex("([aáàảãạăắằẳẵặâấầẩẫậeéèẻẽẹêếềểễệiíìỉĩịoóòỏõọôốồổỗộơớờởỡợuúùủũụưứừửữựyýỳỷỹỵ])(ở|ờ|ỡ|ử|ữ|đ)([a-zA-Zàáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]*)")) { m ->
+        // Chỉ tách khi có dấu cách/từ ghép rõ ràng; không tách bên trong âm tiết tiếng Việt (trường, hoạt, giữ...)
+        return text.replace(
+            Regex("([a-zA-ZàáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôốồổỗộơớờởỡợuúùủũụưứừửữựyýỳỷỹđĐ]{3,})(ở|ờ|ỡ|ử|đ)([a-zA-ZàáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôốồổỗộơớờởỡợuúùủũụưứừửữựyýỳỷỹđĐ]{2,})")
+        ) { m ->
             val left = m.groupValues[1]
             val rightStart = m.groupValues[2]
             val rest = m.groupValues[3]
-            if (left.lowercase() in setOf("a", "e", "i", "o", "u", "y") && rightStart == "đ") {
+            val lowerLeft = left.lowercase()
+            val lowerRight = (rightStart + rest).lowercase()
+            val vietVowels = setOf('a','á','à','ả','ã','ạ','ă','ắ','ằ','ẳ','ẵ','ặ','â','ấ','ầ','ẩ','ẫ','ậ','e','é','è','ẻ','ẽ','ẹ','ê','ế','ề','ể','ễ','ệ','i','í','ì','ỉ','ĩ','ị','o','ó','ò','ỏ','õ','ọ','ô','ố','ồ','ổ','ỗ','ộ','ơ','ớ','ờ','ở','ỡ','ợ','u','ú','ù','ủ','ũ','ụ','ư','ứ','ừ','ử','ữ','ự','y','ý','ỳ','ỷ','ỹ','ỵ')
+            // Nếu vế trái kết thúc bằng phụ âm đầu/cụm nguyên âm đôi của tiếng Việt thì giữ nguyên
+            if (lowerLeft.lastOrNull() !in vietVowels || lowerRight.firstOrNull() in vietVowels && lowerLeft.endsWith("ư")) {
+                m.value
+            } else if (lowerLeft.lastOrNull() in setOf('a', 'e', 'i', 'o', 'u', 'y') && rightStart == "đ") {
                 m.value
             } else {
                 "$left $rightStart$rest"
@@ -193,15 +217,34 @@ object AutoCorrectionEngine {
             return matchCase(trimmed, normalizeModernTone(commonFix))
         }
 
-        // 3. Context bigram từ lịch sử người dùng
+        // 3. Context bigram từ lịch sử người dùng (hỗ trợ cả lỗi lân cận & đảo chữ 2 ký tự liền kề)
         val ctxMap = loadNestedIntMap(prefs.getString(KEY_CONTEXT_PAIRS, null))
         val prev = prevWord?.trim()?.lowercase().orEmpty()
         if (prev.isNotEmpty()) {
             val bestCtx = ctxMap[prev]?.entries
-                ?.filter { it.value >= 3 && (it.key.startsWith(lower) || isAdjacentTypo(lower, it.key)) }
+                ?.filter {
+                    it.value >= 3 && (
+                        it.key.startsWith(lower) ||
+                        isAdjacentTypo(lower, it.key) ||
+                        isTransposition(lower, it.key)
+                    )
+                }
                 ?.maxByOrNull { it.value }
             if (bestCtx != null && bestCtx.key != lower) {
                 return matchCase(trimmed, normalizeModernTone(bestCtx.key))
+            }
+        }
+
+        // 4. Tự sửa đảo 2 ký tự liền kề dựa trên từ vựng cá nhân đã quen (an toàn, chỉ khi có khớp rõ ràng)
+        if (lower.length >= 4) {
+            val vocab = loadIntMap(prefs.getString(KEY_PERSONAL_VOCAB, null))
+            if (!vocab.containsKey(lower)) {
+                val bestTransposition = vocab.entries
+                    .filter { it.value >= 3 && it.key != lower && isTransposition(lower, it.key) }
+                    .maxByOrNull { it.value }
+                if (bestTransposition != null) {
+                    return matchCase(trimmed, normalizeModernTone(bestTransposition.key))
+                }
             }
         }
 
@@ -237,6 +280,22 @@ object AutoCorrectionEngine {
             }
         }
         return diffs == 1
+    }
+
+    /**
+     * Kiểm tra 2 chuỗi cùng độ dài (>= 3) có bị đảo đúng 1 cặp ký tự liền kề không (vd: "phmi" <-> "phim").
+     */
+    private fun isTransposition(a: String, b: String): Boolean {
+        if (a.length != b.length || a.length < 3 || a == b) return false
+        var i = 0
+        while (i < a.length && a[i] == b[i]) i++
+        if (i >= a.length - 1) return false
+        if (a[i] != b[i + 1] || a[i + 1] != b[i]) return false
+        // Phần còn lại phía sau cặp bị đảo phải giống hệt nhau
+        for (j in (i + 2) until a.length) {
+            if (a[j] != b[j]) return false
+        }
+        return true
     }
 
     private fun matchCase(source: String, target: String): String {

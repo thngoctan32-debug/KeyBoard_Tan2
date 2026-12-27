@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
@@ -320,7 +321,7 @@ fun OrderCalcKeyboard(
                         Box(
                             modifier = Modifier
                                 .weight(1.5f)
-                                .height(44.dp)
+                                .height(56.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(shiftBg)
                                 .pointerInput(Unit) {
@@ -356,7 +357,7 @@ fun OrderCalcKeyboard(
                         Box(
                             modifier = Modifier
                                 .weight(1.5f)
-                                .height(44.dp)
+                                .height(56.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(keyGray)
                                 .clickable {
@@ -404,7 +405,7 @@ fun OrderCalcKeyboard(
                         Box(
                             modifier = Modifier
                                 .weight(1.5f)
-                                .height(44.dp)
+                                .height(56.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(keyGray)
                                 .pointerInput(Unit) {
@@ -662,34 +663,34 @@ private fun ActionKeyBox(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    var triggeredLongPress by remember { mutableStateOf(false) }
+    var previewOption by remember { mutableStateOf<String?>(null) }
     var flashActive by remember { mutableStateOf(false) }
     val flashScope = rememberCoroutineScope()
     val effectiveBg by animateColorAsState(
         targetValue = when {
-            flashActive || isPressed -> Color(0xFFDDE3EA)
+            previewOption != null -> Color(0xFF546E7A)
+            flashActive || isPressed -> Color(0xFFE8EEF5)
             else -> bg
         },
-        animationSpec = tween(durationMillis = 70),
+        animationSpec = tween(durationMillis = 35),
         label = "key_flash"
     )
 
     Box(
         modifier = modifier
-            .height(64.dp)
+            .height(56.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(effectiveBg)
             .pointerInput(label, hint) {
                 detectTapGestures(
                     onPress = {
-                        triggeredLongPress = false
+                        previewOption = null
                         flashActive = true
                         val primaryOption = longPressMap[label.lowercase()]?.firstOrNull()
                         val job = if (primaryOption != null) {
                             flashScope.launch {
-                                delay(600L)
-                                triggeredLongPress = true
-                                onCommitOption(primaryOption)
+                                delay(420L)
+                                previewOption = primaryOption
                             }
                         } else null
                         val released = try {
@@ -697,12 +698,13 @@ private fun ActionKeyBox(
                         } finally {
                             job?.cancel()
                         }
-                        if (released && !triggeredLongPress) {
+                        val armedOption = previewOption
+                        previewOption = null
+                        flashActive = false
+                        if (armedOption != null) {
+                            onCommitOption(armedOption)
+                        } else if (released) {
                             onTap()
-                        }
-                        flashScope.launch {
-                            delay(65L)
-                            flashActive = false
                         }
                     },
                     onLongPress = {
@@ -713,6 +715,31 @@ private fun ActionKeyBox(
             .padding(horizontal = 2.dp, vertical = 1.dp),
         contentAlignment = Alignment.Center
     ) {
+        if (previewOption != null) {
+            Popup(
+                alignment = Alignment.TopCenter,
+                offset = IntOffset(0, -135),
+                properties = PopupProperties(focusable = false)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 48.dp, height = 52.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF455A64).copy(alpha = 0.90f))
+                        .border(1.dp, Color(0xFFFFA726), RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = previewOption ?: "",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
         if (hint != null) {
             Text(
                 text = hint,

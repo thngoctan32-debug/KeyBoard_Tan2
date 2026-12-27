@@ -274,6 +274,13 @@ class CalculatorImeService :
             ic.commitText(corrected, 1)
             lastAutoCorrectedWord = corrected.lowercase()
             lastAutoCorrectedSentenceKey = sentenceKey
+            TypingTelemetryLogger.recordEvent(
+                context = this,
+                eventType = "autocorrect",
+                rawInput = currentWord,
+                committedOutput = corrected,
+                prevWord = prevWord
+            )
             TextShortcutsAndSuggest.recordUsage(this, prevWord, corrected)
             prevWord = corrected
         } else if (wordToCheck.isNotEmpty()) {
@@ -411,12 +418,19 @@ class CalculatorImeService :
             (deletedWordKey == lastAutoCorrectedWord || currentWord.isEmpty())
         ) {
             deleteSameWordCount += 1
-            if (deleteSameWordCount >= 1) {
+            if (deleteSameWordCount >= 2) {
                 TextShortcutsAndSuggest.suppressSentence(this, sentenceKey)
                 lastAutoCorrectedWord = null
                 deleteSameWordCount = 0
                 if (deletedWordKey.isNotEmpty()) {
                     AutoCorrectionEngine.recordRejection(this, deletedWordKey)
+                    TypingTelemetryLogger.recordEvent(
+                        context = this,
+                        eventType = "backspace_reject",
+                        rawInput = deletedWordKey,
+                        prevWord = prevWord,
+                        extra = mapOf("count" to deleteSameWordCount)
+                    )
                 }
             }
         }
