@@ -13,6 +13,18 @@ object VietnameseTelexEngine {
     private val breveMap = mapOf(
         'a' to 'ă', 'A' to 'Ă'
     )
+    private val undoCircumflexMap = mapOf(
+        'â' to 'a', 'Â' to 'A',
+        'ê' to 'e', 'Ê' to 'E',
+        'ô' to 'o', 'Ô' to 'O'
+    )
+    private val undoHornMap = mapOf(
+        'ơ' to 'o', 'Ơ' to 'O',
+        'ư' to 'u', 'Ư' to 'U'
+    )
+    private val undoBreveMap = mapOf(
+        'ă' to 'a', 'Ă' to 'A'
+    )
 
     private val vowelTable = arrayOf(
         "aáàảãạ", "ăắằẳẵặ", "âấầẩẫậ",
@@ -96,15 +108,17 @@ object VietnameseTelexEngine {
             }
         }
 
-        // Xử lý phím 'w': ưu tiên từ trái qua phải (ươ, ư, ơ, ă)
+        // Xử lý phím 'w': ưu tiên từ trái qua phải (ươ, ư, ơ, ă) và hỗ trợ hoàn tác (aww/oww/uww)
         if (lower == 'w') {
-            // 1. Cụm uo -> ươ (ví dụ: duocw -> được, nuocw -> nước)
+            // 1. Cụm uo / ưo / uơ -> ươ (hỗ trợ cả dduwowcj / DDUWOWCJ, duocw -> được, nuocw -> nước)
             for (i in 0 until currentWord.length - 1) {
-                val b1 = getBaseVowel(currentWord[i]).lowercaseChar()
-                val b2 = getBaseVowel(currentWord[i + 1]).lowercaseChar()
-                if (b1 == 'u' && b2 == 'o') {
-                    val (_, t1) = splitVowel(currentWord[i])
-                    val (_, t2) = splitVowel(currentWord[i + 1])
+                val (rawB1, t1) = splitVowel(currentWord[i])
+                val (rawB2, t2) = splitVowel(currentWord[i + 1])
+                val b1 = rawB1.lowercaseChar()
+                val b2 = rawB2.lowercaseChar()
+                val isUorUHorn = b1 == 'u' || b1 == 'ư'
+                val isOorOHorn = b2 == 'o' || b2 == 'ơ'
+                if (isUorUHorn && isOorOHorn && !(b1 == 'ư' && b2 == 'ơ')) {
                     val tone = if (t1 != 0) t1 else t2
                     val uChar = if (currentWord[i].isUpperCase()) 'Ư' else 'ư'
                     val oChar = if (currentWord[i + 1].isUpperCase()) 'Ơ' else 'ơ'
@@ -116,27 +130,44 @@ object VietnameseTelexEngine {
             }
 
             // 2. Nguyên âm đầu tiên từ trái sang phải có thể nhận móc/trăng (a -> ă, o -> ơ, u -> ư)
-            val firstIdx = currentWord.indices.firstOrNull { idx ->
+            val firstUnmarkedIdx = currentWord.indices.firstOrNull { idx ->
                 val b = getBaseVowel(currentWord[idx]).lowercaseChar()
                 b == 'a' || b == 'o' || b == 'u'
             }
-            if (firstIdx != null) {
-                val (base, tone) = splitVowel(currentWord[firstIdx])
+            if (firstUnmarkedIdx != null) {
+                val (base, tone) = splitVowel(currentWord[firstUnmarkedIdx])
                 val target = when (base.lowercaseChar()) {
                     'a' -> breveMap[base]
                     'o', 'u' -> hornMap[base]
                     else -> null
                 }
                 if (target != null) {
-                    return currentWord.substring(0, firstIdx) +
+                    return currentWord.substring(0, firstUnmarkedIdx) +
                         applyTone(target, tone) +
-                        currentWord.substring(firstIdx + 1)
+                        currentWord.substring(firstUnmarkedIdx + 1)
                 }
             }
+
+            // 3. Hoàn tác dấu trăng/móc nếu bấm 'w' lần nữa (aww -> aw, oww -> ow, uww -> uw)
+            val firstMarkedIdx = currentWord.indices.firstOrNull { idx ->
+                val b = getBaseVowel(currentWord[idx]).lowercaseChar()
+                b == 'ă' || b == 'ơ' || b == 'ư'
+            }
+            if (firstMarkedIdx != null) {
+                val (base, tone) = splitVowel(currentWord[firstMarkedIdx])
+                val reverted = undoBreveMap[base] ?: undoHornMap[base]
+                if (reverted != null) {
+                    return currentWord.substring(0, firstMarkedIdx) +
+                        applyTone(reverted, tone) +
+                        currentWord.substring(firstMarkedIdx + 1) +
+                        ch
+                }
+            }
+
             return currentWord + ch
         }
 
-        // Xử lý mũ a/e/o (ưu tiên từ trái qua phải trong âm tiết)
+        // Xử lý mũ a/e/o (ưu tiên từ trái qua phải trong âm tiết) và hỗ trợ hoàn tác (aaa/eee/ooo)
         if (lower in listOf('a', 'e', 'o')) {
             val targetIdx = currentWord.indices.firstOrNull { idx ->
                 getBaseVowel(currentWord[idx]).lowercaseChar() == lower
@@ -151,6 +182,33 @@ object VietnameseTelexEngine {
                         return currentWord.substring(0, targetIdx) +
                             applyTone(target, tone) +
                             between
+                    }
+                }
+            }
+
+            // Hoàn tác mũ nếu bấm lặp lần 3 (aaa -> aa, eee -> ee, ooo -> oo)
+            val markedChar = when (lower) {
+                'a' -> 'â'
+                'e' -> 'ê'
+                'o' -> 'ô'
+                else -> null
+            }
+            if (markedChar != null) {
+                val markedIdx = currentWord.indices.firstOrNull { idx ->
+                    getBaseVowel(currentWord[idx]).lowercaseChar() == markedChar
+                }
+                if (markedIdx != null) {
+                    val between = currentWord.substring(markedIdx + 1)
+                    val hasOtherBaseVowel = between.any { isVowel(it) && getBaseVowel(it).lowercaseChar() != markedChar }
+                    if (!hasOtherBaseVowel && between.length <= 2) {
+                        val (base, tone) = splitVowel(currentWord[markedIdx])
+                        val reverted = undoCircumflexMap[base]
+                        if (reverted != null) {
+                            return currentWord.substring(0, markedIdx) +
+                                applyTone(reverted, tone) +
+                                between +
+                                ch
+                        }
                     }
                 }
             }

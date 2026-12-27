@@ -140,6 +140,8 @@ class CalculatorImeService :
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        symbolPage = SymbolPage.NONE
+        showEmojiPicker = false
         ClipboardManagerStore.captureFromSystemClipboard(this)
         window?.window?.decorView?.let { attachOwners(it) }
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
